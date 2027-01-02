@@ -32,9 +32,14 @@ tensorflow~=2.14.0
 # Optional: the TF Serving API library is just needed for chapter 18.
 tensorflow-serving-api~=2.14.0  # or tensorflow-serving-api-gpu if gpu
 
+# Keras 2, used in chapters 16 to 19.
+tf_keras~=2.14.1
+
 tensorboard~=2.14.1
 tensorboard-plugin-profile~=2.14.0
 tensorflow-datasets~=4.9.3
+tensorflow-metadata~=1.16.1  # newer versions are incompatible with TF 2.14
+importlib-resources  # required by tensorflow-datasets
 tensorflow-hub~=0.15.0
 
 # Used in chapter 10 and 19 for hyperparameter tuning
@@ -45,7 +50,7 @@ keras-tuner~=1.4.6
 # There are a few dependencies you need to install first, check out:
 # https://github.com/Farama-Foundation/Gymnasium
 swig~=4.1.1
-gymnasium[Box2D,atari,accept-rom-license]~=0.29.1
+gymnasium[box2d,atari]~=1.0
 # WARNING: on Windows, installing Box2D this way requires:
 # * Swig: http://www.swig.org/download.html
 # * Microsoft C++ Build Tools:

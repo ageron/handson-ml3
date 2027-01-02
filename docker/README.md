@@ -13,7 +13,7 @@ Some general knowledge about `docker` infrastructure might be useful (that's an 
 
 ### Prepare the image (once)
 
-The first option is to pull the image from Docker Hub (this will download about 1.9 GB of compressed data):
+The first option is to pull the image from Docker Hub (this will download over 1 GB of compressed data):
 
 ```bash
 $ docker pull ageron/handson-ml3
@@ -38,13 +38,6 @@ REPOSITORY            TAG         IMAGE ID            CREATED             SIZE
 ageron/handson-ml3    latest      3ebafebc604a        2 minutes ago       4.87GB
 ```
 
-**Note**: on Linux, if you get "Permission denied" errors when saving a notebook or downloading a dataset, it's probably because your user ID is not 1000, which is the ID used inside the image. You can check this by running `id -u`. If so, build the image using your own user ID:
-
-```bash
-$ cd /path/to/project/handson-ml3/docker
-$ docker-compose build --build-arg userid=$(id -u)
-```
-
 ### Run the notebooks
 
 Still assuming you already downloaded this project into the directory `/path/to/project/handson-ml3`, run the following commands to start the Jupyter server inside the container, which is named `handson-ml3`:
@@ -54,15 +47,17 @@ $ cd /path/to/project/handson-ml3/docker
 $ docker-compose up
 ```
 
-Next, just point your browser to the URL printed on the screen (or go to <http://localhost:8888> if you enabled password authentication inside the `jupyter_notebook_config.py` file, before building the image) and you're ready to play with the book's code!
+Next, just point your browser to the URL printed on the screen and you're ready to play with the book's code!
 
 The server runs in the directory containing the notebooks, and the changes you make from the browser will be persisted there.
+
+**Note**: the container runs as the `root` user. On Linux, this means that any file created from the container (e.g., a downloaded dataset) will belong to `root`. If you want to modify or delete these files outside the container, you can take ownership of them by running `sudo chown -R $(id -u):$(id -g) /path/to/project/handson-ml3`.
 
 You can close the server just by pressing `Ctrl-C` in the terminal window.
 
 ### Using `make` (optional)
 
-If you have `make` installed on your computer, you can use it as a thin layer to run `docker-compose` commands. For example, executing `make rebuild` will actually run `docker-compose build --no-cache`, which will rebuild the image without using the cache. This ensures that your image is based on the latest version of the `continuumio/miniconda3` image which the `ageron/handson-ml3` image is based on.
+If you have `make` installed on your computer, you can use it as a thin layer to run `docker-compose` commands. For example, executing `make rebuild` will actually run `docker-compose build --no-cache`, which will rebuild the image without using the cache. This ensures that your image is based on the latest versions of the libraries supported by this project.
 
 If you don't have `make` (and you don't want to install it), just examine the contents of `Makefile` to see which `docker-compose` commands you can run instead.
 
@@ -92,9 +87,9 @@ $ cd /path/to/project/handson-ml3/docker
 $ edit docker-compose.yml  # use your favorite editor
 ```
 
-* Replace `dockerfile: ./docker/Dockerfile` with `dockerfile: ./docker/Dockerfile.gpu`
+* Replace `BASE_IMAGE=python:3.11-slim-bookworm` with `BASE_IMAGE=tensorflow/tensorflow:2.14.0-gpu`
 * Replace `image: ageron/handson-ml3:latest` with `image: ageron/handson-ml3:latest-gpu`
-* If you want to use `docker-compose`, you will need version 1.28 or above for GPU support, and you must uncomment the whole `deploy` section in `docker-compose.yml`. 
+* If you want to use `docker-compose`, you will need version 1.28 or above for GPU support, and you must uncomment the whole `deploy` section in `docker-compose.yml`. Please keep `capabilities: [gpu]` as it is: for example, `[gpu, utility]` would prevent TensorFlow from using the GPU.
 
 ### Prepare the image (once)
 
@@ -140,7 +135,7 @@ If you are using Docker 19.03 or above, you can run:
 
 ```bash
 $ cd /path/to/project/handson-ml3
-$ docker run --name handson-ml3 --gpus all -p 8888:8888 -p 6006:6006 --log-opt mode=non-blocking --log-opt max-buffer-size=50m -v `pwd`:/home/devel/handson-ml3 ageron/handson-ml3:latest-gpu /opt/conda/envs/homl3/bin/jupyter notebook --ip='0.0.0.0' --port=8888 --no-browser
+$ docker run --name handson-ml3 --gpus all -p 8888:8888 -p 6006:6006 --log-opt mode=non-blocking --log-opt max-buffer-size=50m -v `pwd`:/content ageron/handson-ml3:latest-gpu
 ```
 
 If you are using an older version of Docker, then replace `--gpus all` with `--runtime=nvidia`.

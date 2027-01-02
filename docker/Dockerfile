@@ -1,36 +1,44 @@
-FROM continuumio/miniconda3:latest
+# The CPU image is based on Python's official image. For the GPU image, use
+# TensorFlow's official GPU image, which already includes the right versions of
+# the CUDA libraries: --build-arg BASE_IMAGE=tensorflow/tensorflow:2.14.0-gpu
+ARG BASE_IMAGE=python:3.11-slim-bookworm
+FROM ${BASE_IMAGE}
 
-RUN apt-get update && apt-get install -y \
-        protobuf-compiler \
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        build-essential \
+        ca-certificates \
+        curl \
+        ffmpeg \
+        git \
+        graphviz \
         sudo \
-    && apt clean \
+        unzip \
     && rm -rf /var/lib/apt/lists/*
 
-COPY environment.yml /tmp/
-RUN conda env create -f /tmp/environment.yml \
-    && conda clean -afy \
-    && find /opt/conda/ -follow -type f -name '*.a' -delete \
-    && find /opt/conda/ -follow -type f -name '*.pyc' -delete \
-    && find /opt/conda/ -follow -type f -name '*.js.map' -delete \
-    && rm /tmp/environment.yml
+# Install the protobuf compiler, used in chapter 13 (same version as in the
+# notebook: the one from apt-get may be too old)
+RUN ARCH=$(uname -m | sed 's/aarch64/aarch_64/') \
+    && PB_REL=https://github.com/protocolbuffers/protobuf/releases \
+    && curl -fsSL -o /tmp/protoc.zip \
+        ${PB_REL}/download/v25.1/protoc-25.1-linux-${ARCH}.zip \
+    && unzip -q /tmp/protoc.zip -d /usr/local \
+    && chmod -R a+rX /usr/local/bin/protoc /usr/local/include/google \
+    && rm /tmp/protoc.zip
 
-ARG username
-ARG userid
+# Swig must be installed first, as it's needed to build Box2D. TensorFlow's
+# version must match the GPU base image. PyTorch and Accelerate are only used at
+# the end of chapter 16, so the CPU version of PyTorch is enough.
+COPY requirements.txt /tmp/
+RUN pip install -q --no-cache-dir "swig~=4.1.1" \
+    && pip install -q --no-cache-dir \
+        --extra-index-url https://download.pytorch.org/whl/cpu \
+        -r /tmp/requirements.txt \
+        "tensorflow==2.14.0" "torch==2.2.2" "accelerate~=0.25.0" \
+    && rm /tmp/requirements.txt
 
-ARG home=/home/${username}
-ARG workdir=${home}/handson-ml3
-
-RUN adduser ${username} --uid ${userid} --gecos '' --disabled-password \
-    && echo "${username} ALL=(root) NOPASSWD:ALL" > /etc/sudoers.d/${username} \
-    && chmod 0440 /etc/sudoers.d/${username}
-
-WORKDIR ${workdir}
-RUN chown ${username}:${username} ${workdir}
-
-USER ${username}
-WORKDIR ${workdir}
-
-ENV PATH /opt/conda/envs/homl3/bin:$PATH
+WORKDIR /content
 
 # The config below enables diffing notebooks with nbdiff (and nbdiff support
 # in git diff command) after connecting to the container by "make exec" (or
@@ -39,40 +47,34 @@ ENV PATH /opt/conda/envs/homl3/bin:$PATH
 #         nbdiff NOTEBOOK_NAME.ipynb
 #       to get nbdiff between checkpointed version and current version of the
 # given notebook.
-
-RUN git-nbdiffdriver config --enable --global
+RUN git-nbdiffdriver config --enable --global \
+    && git config --global --add safe.directory /content
 
 # INFO: Optionally uncomment any (one) of the following RUN commands below to ignore either
 #       metadata or details in nbdiff within git diff
 #RUN git config --global diff.jupyternotebook.command 'git-nbdiffdriver diff --ignore-metadata'
 RUN git config --global diff.jupyternotebook.command 'git-nbdiffdriver diff --ignore-details'
 
-
 COPY docker/bashrc.bash /tmp/
-RUN cat /tmp/bashrc.bash >> ${home}/.bashrc \
-    && echo "export PATH=\"${workdir}/docker/bin:$PATH\"" >> ${home}/.bashrc \
-    && sudo rm /tmp/bashrc.bash
+RUN cat /tmp/bashrc.bash >> /root/.bashrc \
+    && echo 'export PATH="/content/docker/bin:$PATH"' >> /root/.bashrc \
+    && rm /tmp/bashrc.bash
 
+# Let Jupyter run as root. Also make this image work with older versions of
+# docker-compose.yml, which use different paths for Jupyter and the notebooks.
+RUN mkdir -p /root/.jupyter /home/devel /opt/conda/envs/homl3 \
+    && echo "c.ServerApp.allow_root = True" \
+        > /root/.jupyter/jupyter_server_config.py \
+    && ln -s "$(dirname "$(which jupyter)")" /opt/conda/envs/homl3/bin \
+    && ln -s /content /home/devel/handson-ml3
 
 # INFO: Uncomment lines below to enable automatic save of python-only and html-only
 #       exports alongside the notebook
 #COPY docker/jupyter_notebook_config.py /tmp/
-#RUN cat /tmp/jupyter_notebook_config.py >> ${home}/.jupyter/jupyter_notebook_config.py
-#RUN sudo rm /tmp/jupyter_notebook_config.py
-
+#RUN cat /tmp/jupyter_notebook_config.py >> /root/.jupyter/jupyter_server_config.py
 
 # INFO: Uncomment the RUN command below to disable git diff paging
 #RUN git config --global core.pager ''
 
-
-# INFO: Uncomment the RUN command below for easy and constant notebook URL (just localhost:8888)
-#       That will switch Jupyter to using empty password instead of a token.
-#       To avoid making a security hole you SHOULD in fact not only uncomment but
-#       regenerate the hash for your own non-empty password and replace the hash below.
-#       You can compute a password hash in any notebook, just run the code:
-#          from notebook.auth import passwd
-#          passwd()
-#       and take the hash from the output
-#RUN mkdir -p ${home}/.jupyter && \
-#    echo 'c.NotebookApp.password = u"sha1:c6bbcba2d04b:f969e403db876dcfbe26f47affe41909bd53392e"' \
-#    >> ${home}/.jupyter/jupyter_notebook_config.py
+EXPOSE 8888 6006
+CMD ["jupyter", "lab", "--ip=0.0.0.0", "--port=8888", "--no-browser"]

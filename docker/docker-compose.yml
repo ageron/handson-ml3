@@ -3,10 +3,9 @@ services:
   handson-ml3:
     build:
       context: ../
-      dockerfile: ./docker/Dockerfile #Dockerfile.gpu
+      dockerfile: ./docker/Dockerfile
       args:
-        - username=devel
-        - userid=1000
+        - BASE_IMAGE=python:3.11-slim-bookworm #tensorflow/tensorflow:2.14.0-gpu
     container_name: handson-ml3
     image: ageron/handson-ml3:latest #latest-gpu
     restart: unless-stopped
@@ -18,8 +17,7 @@ services:
       - "8888:8888"
       - "6006:6006"
     volumes:
-      - ../:/home/devel/handson-ml3
-    command: /opt/conda/envs/homl3/bin/jupyter lab --ip='0.0.0.0' --port=8888 --no-browser
+      - ../:/content
     #deploy:
     #  resources:
     #    reservations:
