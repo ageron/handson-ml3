@@ -38,6 +38,13 @@ REPOSITORY            TAG         IMAGE ID            CREATED             SIZE
 ageron/handson-ml3    latest      3ebafebc604a        2 minutes ago       4.87GB
 ```
 
+**Note**: on Linux, if you get "Permission denied" errors when saving a notebook or downloading a dataset, it's probably because your user ID is not 1000, which is the ID used inside the image. You can check this by running `id -u`. If so, build the image using your own user ID:
+
+```bash
+$ cd /path/to/project/handson-ml3/docker
+$ docker-compose build --build-arg userid=$(id -u)
+```
+
 ### Run the notebooks
 
 Still assuming you already downloaded this project into the directory `/path/to/project/handson-ml3`, run the following commands to start the Jupyter server inside the container, which is named `handson-ml3`:
